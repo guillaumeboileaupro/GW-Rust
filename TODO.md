@@ -5,3 +5,12 @@
 - [ ] **RUST-03 - Add parallel processing and streaming**: Implement deterministic chunk execution, configurable memory budgets and backpressure.
 - [ ] **RUST-04 - Qualify PyO3 bindings**: Build Linux wheels with isolated binding tests and compare Rust and Python results.
 - [ ] **RUST-05 - Benchmark runtime and memory**: Measure throughput, peak RSS, allocation count and scaling over representative datasets.
+
+## Implementation checkpoints
+
+Complete these checkpoints within their parent tasks; keep the parent open until its acceptance checks are satisfied.
+
+- [ ] **RUST-01.1 - Implement chunk and buffer contracts**: Validate shape/stride arithmetic with checked integer operations; enforce byte budgets and test empty, truncated and oversized buffers.
+- [ ] **RUST-02.1 - Define native data views**: Specify dtype, byte order, strides and ownership; test contiguous and strided arrays and invalidate unsupported layouts explicitly.
+- [ ] **RUST-03.1 - Develop deterministic parallel reductions**: Specify ordering, cancellation, backpressure and per-worker memory limits; compare CPU serial and parallel paths for accuracy and peak RSS.
+- [ ] **RUST-04.1 - Qualify PyO3 lifetime and error behavior**: Test ownership and borrowing, writable versus read-only input, GIL boundaries, error mapping and wheel import on Linux.

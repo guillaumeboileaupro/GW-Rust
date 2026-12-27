@@ -4,6 +4,10 @@
 
 Reusable native Rust primitives for bounded-memory data processing, parallel execution and scientific I/O.
 
+## Ownership and interface boundaries
+
+Own native bounded-memory processing and data interchange. Keep scientific model definitions outside this crate and expose optional Python bindings.
+
 ## Working on this repository
 
 - Keep domain responsibilities and interface contracts explicit.
@@ -12,6 +16,20 @@ Reusable native Rust primitives for bounded-memory data processing, parallel exe
 - For numerical changes, record reference comparisons and tolerances.
 - For optimization changes, compare elapsed time, peak memory and numerical agreement.
 - Keep dependency releases and contracts compatible with their documented versions.
+
+## Development sequence
+
+1. Select a task and checkpoint in [TODO.md](TODO.md); read its acceptance criteria in [DEV_PLAN.md](DEV_PLAN.md).
+2. Define input/output contracts, units, supported domain, failure states and the smallest independent fixture before implementing behavior.
+3. Keep optional backends independently installable. Compare scientifically meaningful outputs using an independently justified tolerance; record runtime and peak memory for performance changes.
+4. Extend tests for normal, boundary and invalid cases. Distinguish contract fixtures from physical reference results. Update the matching task only when evidence exists.
+
+## Domain priorities
+
+- RUST-01.1: Implement chunk and buffer contracts.
+- RUST-02.1: Define native data views.
+- RUST-03.1: Develop deterministic parallel reductions.
+- RUST-04.1: Qualify PyO3 lifetime and error behavior.
 
 ## Checks
 
