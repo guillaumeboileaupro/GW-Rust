@@ -54,3 +54,17 @@ assert_eq!(view.read(&[0]).unwrap(), Scalar::F64(2.5));
 
 Supported types are f32, f64 and complex128 (real then imaginary f64).
 See [validation](docs/VALIDATION.md) for supported layouts and constraints.
+
+### Streaming complex spectral reduction
+
+`csd::CsdReducer` consumes ordered batches of complex128 Fourier
+coefficients (segment, frequency, channel). It produces the Hermitian
+mean outer product with S_ij=E[X_i conj(X_j)], frequency-major. Input
+normalization, FFT, windowing and one-sided weights remain the caller's
+responsibility. The reducer retains compensated sums, not the complete
+input cube. Fixed per-frequency summation order gives bitwise agreement
+across worker counts and batch partitions on the same build/platform.
+
+See [validation](docs/VALIDATION.md) for the numerical, memory and
+cancellation contracts. Run the release-mode fixture with
+`cargo run --locked --release --example csd_bench -- 4`.

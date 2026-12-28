@@ -52,3 +52,34 @@ one compile-fail documentation test (10 passed, zero failed). The
 runner compiled the crate with `cargo test --locked`. The two buffer
 and native-view checkpoints are complete; Python bindings, parallel
 execution and measured memory/performance benchmarks are not complete.
+
+## Deterministic streaming CSD reduction (RUST-03.1)
+
+The reducer accepts a declared total segment count, frequency count,
+channel count, worker count and explicit working-byte budget. Ordered
+complex128 input batches may use supported read-only strides and either
+byte order. It scales each coefficient by 1/sqrt(total segments) and
+accumulates upper-triangular complex products using compensated sums.
+The diagonal is real and the lower triangle is the exact conjugate.
+No implicit FFT, frequency multiplier, spectrum normalization or
+calibration is applied. Floating-point overflow and nonfinite input
+are rejected rather than clipped.
+
+The budget conservatively reserves all persistent sums, final output
+and per-worker channel scratch arrays. Input batches are separately
+budget-checked byte views; OS thread stacks, allocator overhead and
+bounded metadata are excluded from this explicit heap budget. Each
+frequency belongs to one worker per batch, and every worker traverses
+segments in order. There is no pending task queue; the caller provides
+the next chunk only after the current chunk has completed. Cancellation
+is checked at segment boundaries. Failed partial mutations poison the
+accumulator, and incomplete or poisoned results cannot be published.
+
+Tests compare against an independent direct complex reference
+(absolute tolerance 2e-15 for normalized fixtures), exact Hermitian
+sign and phase, bitwise serial/parallel results across unequal batches,
+strided input, invalid shapes, budget limits, overflow, cancellation
+and nonfinite poisoning. CI runs a release-mode 128-segment, 512-bin,
+6-channel example in 8-segment batches, comparing checksums and
+recording wall time and peak RSS with GNU time. The synthetic timing
+does not establish an end-to-end FFT or GPU speedup.

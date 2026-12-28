@@ -24,3 +24,9 @@ Complete these checkpoints within their parent tasks; keep the parent open until
   uses Rust lifetimes; Python binding behavior remains separate.
 
 - CI verification: nine unit tests and one compile-fail documentation test passed using `cargo test --locked`. The PyO3 and performance checkpoints remain open.
+
+- RUST-03.1: Added a streaming compensated complex outer-product
+  reduction with ordered batches, fixed per-frequency summation,
+  per-worker scratch, explicit budget and cooperative cancellation.
+  CI compares independent numerical fixtures and serial/parallel
+  release-mode checksums, timings and peak RSS.

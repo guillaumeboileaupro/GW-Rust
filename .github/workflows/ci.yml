@@ -21,3 +21,12 @@ jobs:
         run: python3 scripts/check_specification.py
       - name: Run implementation tests
         run: cargo test --locked
+      - name: Compare release-mode serial and parallel reduction
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --example csd_bench
+          serial=$(/usr/bin/time -v target/release/examples/csd_bench 1)
+          parallel=$(/usr/bin/time -v target/release/examples/csd_bench 4)
+          printf '%s\n%s\n' "$serial" "$parallel"
+          test "${serial##*checksum=}" = "${parallel##*checksum=}"
