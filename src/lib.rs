@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::ops::Range;
 
+pub mod buffer;
+
 /// Traverse contiguous ranges without storing all chunk boundaries in memory.
 pub fn chunk_ranges(length: usize, chunk_size: usize) -> Result<impl Iterator<Item = Range<usize>>, &'static str> {
     if chunk_size == 0 {

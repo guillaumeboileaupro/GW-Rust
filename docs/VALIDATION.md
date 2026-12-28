@@ -19,3 +19,30 @@ The initial native library implements checked, lazy chunk traversal. Python bind
 - RUST-05: Measure throughput, peak RSS, allocation count and scaling over representative datasets.
 
 Scientific results and performance targets are not established by documentation or contract tests alone.
+
+## Checked native array views
+
+The `buffer` module validates byte-strided metadata with checked integer
+operations. Supported rank is 0 through 8, including scalar and empty
+arrays. Types are f32, f64 and complex128 (two f64 values, real then
+imaginary), with explicit little or big endian encoding. Positive
+element-width-aligned strides support contiguous, transposed, padded and
+read-only overlapping views. Negative strides, non-element-aligned
+strides and nonempty multi-element broadcast dimensions are rejected.
+Indices are checked against the shape; no pointer casts or unsafe Rust
+are used. Byte decoding preserves nonfinite bit patterns; scientific
+finite-value validation belongs to the consuming contract.
+
+The caller supplies a byte budget covering logical bytes, addressed
+span and the length of the supplied backing slice. Metadata is bounded
+by the rank limit. The view borrows the original slice, and a compile-fail
+documentation fixture checks that the view cannot outlive its owner.
+This is a Rust-only contract, not yet a Python or distributed memory
+adapter. Pointer identity in a test checks that contiguous and transposed
+views access the original bytes; scalar decoding copies only the
+element bytes. No performance or peak-RSS improvement is claimed.
+
+The regression suite exercises contiguous/transposed/padded/empty/scalar
+arrays, f32/f64/complex128 endian decoding, bounds, overflow, invalid
+layout, truncated and oversized buffers. Run `cargo test --locked` in
+Linux CI to execute the Rust tests and compile-fail fixture.

@@ -34,3 +34,23 @@ cargo test --locked
 ## Licence
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+### Checked native buffers
+
+The `buffer` module provides read-only, lifetime-bound views over byte
+slices with explicit dtype, byte order, shape and byte strides. Both
+logical size and physical span are checked against the caller's byte
+budget before access, with no copy of array data.
+
+```rust
+use gw_rust::buffer::{ArrayLayout, ByteOrder, ByteView, DType, Scalar};
+
+let bytes = 2.5_f64.to_le_bytes();
+let layout = ArrayLayout::new(&[1], &[8], DType::F64,
+    ByteOrder::LittleEndian, 8).unwrap();
+let view = ByteView::new(&bytes, layout, 8).unwrap();
+assert_eq!(view.read(&[0]).unwrap(), Scalar::F64(2.5));
+```
+
+Supported types are f32, f64 and complex128 (real then imaginary f64).
+See [validation](docs/VALIDATION.md) for supported layouts and constraints.

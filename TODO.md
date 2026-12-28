@@ -14,3 +14,11 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 - [ ] **RUST-02.1 - Define native data views**: Specify dtype, byte order, strides and ownership; test contiguous and strided arrays and invalidate unsupported layouts explicitly.
 - [ ] **RUST-03.1 - Develop deterministic parallel reductions**: Specify ordering, cancellation, backpressure and per-worker memory limits; compare CPU serial and parallel paths for accuracy and peak RSS.
 - [ ] **RUST-04.1 - Qualify PyO3 lifetime and error behavior**: Test ownership and borrowing, writable versus read-only input, GIL boundaries, error mapping and wheel import on Linux.
+
+## Native array view implementation
+
+- RUST-01.1 / RUST-02.1: Added checked read-only byte-strided array
+  metadata and borrowed views with explicit dtype/byte order and byte
+  budgets. Tests cover contiguous, transposed, padded and invalid
+  layouts, arithmetic overflow and backing-buffer limits. Ownership
+  uses Rust lifetimes; Python binding behavior remains separate.
