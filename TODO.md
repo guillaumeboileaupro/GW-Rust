@@ -13,7 +13,7 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 - [x] **RUST-01.1 - Implement chunk and buffer contracts**: Validate shape/stride arithmetic with checked integer operations; enforce byte budgets and test empty, truncated and oversized buffers.
 - [x] **RUST-02.1 - Define native data views**: Specify dtype, byte order, strides and ownership; test contiguous and strided arrays and invalidate unsupported layouts explicitly.
 - [x] **RUST-03.1 - Develop deterministic parallel reductions**: Specify ordering, cancellation, backpressure and per-worker memory limits; compare CPU serial and parallel paths for accuracy and peak RSS.
-- [ ] **RUST-04.1 - Qualify PyO3 lifetime and error behavior**: Test ownership and borrowing, writable versus read-only input, GIL boundaries, error mapping and wheel import on Linux.
+- [x] **RUST-04.1 - Qualify PyO3 lifetime and error behavior**: Test ownership and borrowing, writable versus read-only input, GIL boundaries, error mapping and wheel import on Linux.
 
 ## Native array view implementation
 
@@ -36,3 +36,5 @@ Complete these checkpoints within their parent tasks; keep the parent open until
   mapped Python errors. The Linux wheel CI exercises the boundary.
   Direct NumPy buffer borrowing and portable distribution remain
   separate qualification work.
+
+- CI verification: RUST-03.1 and RUST-04.1 are complete for the declared CSD and immutable-bytes contracts. Linux CPython 3.12 wheel tests and native reference checks passed. Direct NumPy borrowing, other Python versions, GPU, and measured scaling remain open.

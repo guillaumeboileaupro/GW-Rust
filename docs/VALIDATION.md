@@ -116,3 +116,13 @@ small fixture; repeated thread setup and workload size are plausible
 contributors, not isolated causal measurements. Larger workloads,
 persistent worker reuse, FFT throughput and end-to-end memory must
 be benchmarked independently.
+
+Binding qualification run 52345646363 built and installed
+`gw_rust_native-0.1.0-cp312-cp312-manylinux_2_34_x86_64.whl` using
+the committed Cargo.lock. All four Python boundary tests passed.
+The native job also passed its 14 unit tests and one compile-fail
+documentation test. RUST-03.1 and RUST-04.1 are complete for the
+declared contracts. CPython 3.14 was rejected by the pinned PyO3
+version; CI explicitly uses 3.12, with no forward-compatibility
+override. Other interpreters, a direct writable or read-only NumPy
+array adapter, and public wheel distribution are not qualified here.
