@@ -43,3 +43,8 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 
 - [ ] Compare native periodogram/CSD kernels against the independent direct DFT fixtures for odd/even lengths, tiny strain and fractional-frequency amplitudes, endpoint weighting, complex phase and window normalization. Preserve observable metadata in the Python layer.
 - [ ] Measure peak RSS and allocation counts for a few short multi-channel records before increasing chunk sizes; verify determinism and budget rejection rather than assuming zero copy.
+
+## Next integrated scientific milestones (2026-12-29)
+
+- [ ] **RUST-03.2**: Profile the new retarded moving-arm plane-wave response and future sky quadrature workload; only move measured bottlenecks to Rust. Preserve complex phase, noncommutative prefix order, near-collinear sinc behavior and finite support, with deterministic reductions across chunk boundaries.
+- [ ] **RUST-05.1**: Benchmark NumPy vs native reduction with explicit peak RSS, copy bytes and allocation accounting on the actual bounded LISA/ET spectral record sizes; compare a high-precision reference and reject plans exceeding the declared budget before allocation.
