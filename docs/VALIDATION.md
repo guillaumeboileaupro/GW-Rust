@@ -83,3 +83,36 @@ and nonfinite poisoning. CI runs a release-mode 128-segment, 512-bin,
 6-channel example in 8-segment batches, comparing checksums and
 recording wall time and peak RSS with GNU time. The synthetic timing
 does not establish an end-to-end FFT or GPU speedup.
+
+## Python extension boundary (RUST-04.1)
+
+The independent maturin extension accepts only immutable CPython bytes
+containing dense little-endian complex128 coefficients in segment,
+frequency, channel order. The original Python object is borrowed during
+the synchronous call; the Rust reducer retains only accumulated state.
+Mutable bytearray and memoryview objects are rejected. Numerical errors
+map to ValueError, checked size overflow to OverflowError, exhausted
+byte budget or fallible allocation to MemoryError and cancellation or
+invalid lifecycle to RuntimeError. The Python output buffer is reserved
+in addition to the native working-byte requirement; Python object
+headers, allocator overhead and OS thread stacks are excluded.
+The GIL is released while Rust reduces the input and finalizes results.
+The independent cancellation token owns an atomic Rust flag. Tests build
+and import a Linux wheel, compare against direct Python complex products,
+exercise deterministic chunking, ownership, error mapping and cancellation
+by a Python thread. A generic writable NumPy buffer adapter is not provided.
+
+Native validation run 52344806395 passed 14 unit tests and one
+compile-fail documentation test. Release-mode reference measurement:
+
+| Workers | Wall time (s, includes batch generation) | Peak RSS (KiB) | Planned core working bytes |
+| --- | ---: | ---: | ---: |
+| 1 | 0.017874 | 3464 | 884832 |
+| 4 | 0.020083 | 3688 | 885120 |
+
+Input batch size is 393216 bytes in both cases. Both runs produced
+checksum abf513d09673b8fe. The four-worker path is slower for this
+small fixture; repeated thread setup and workload size are plausible
+contributors, not isolated causal measurements. Larger workloads,
+persistent worker reuse, FFT throughput and end-to-end memory must
+be benchmarked independently.

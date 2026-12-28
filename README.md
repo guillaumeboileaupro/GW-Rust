@@ -68,3 +68,13 @@ across worker counts and batch partitions on the same build/platform.
 See [validation](docs/VALIDATION.md) for the numerical, memory and
 cancellation contracts. Run the release-mode fixture with
 `cargo run --locked --release --example csd_bench -- 4`.
+
+### Optional Python extension
+
+Build the isolated PyO3 Linux wheel from `bindings/python` with maturin.
+The native `CsdReducer` accepts immutable, exactly sized little-endian
+complex128 bytes. It releases the GIL during native reduction; a
+separate `CancelToken` permits cooperative cancellation from another
+Python thread. The numeric working budget includes the final Python
+output buffer. NumPy conversion may require a copy and is not claimed
+to be zero-copy.
