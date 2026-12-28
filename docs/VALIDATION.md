@@ -46,3 +46,9 @@ The regression suite exercises contiguous/transposed/padded/empty/scalar
 arrays, f32/f64/complex128 endian decoding, bounds, overflow, invalid
 layout, truncated and oversized buffers. Run `cargo test --locked` in
 Linux CI to execute the Rust tests and compile-fail fixture.
+
+GitHub Actions run 52318731651 verified the nine Rust unit tests and
+one compile-fail documentation test (10 passed, zero failed). The
+runner compiled the crate with `cargo test --locked`. The two buffer
+and native-view checkpoints are complete; Python bindings, parallel
+execution and measured memory/performance benchmarks are not complete.

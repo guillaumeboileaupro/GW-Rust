@@ -10,8 +10,8 @@
 
 Complete these checkpoints within their parent tasks; keep the parent open until its acceptance checks are satisfied.
 
-- [ ] **RUST-01.1 - Implement chunk and buffer contracts**: Validate shape/stride arithmetic with checked integer operations; enforce byte budgets and test empty, truncated and oversized buffers.
-- [ ] **RUST-02.1 - Define native data views**: Specify dtype, byte order, strides and ownership; test contiguous and strided arrays and invalidate unsupported layouts explicitly.
+- [x] **RUST-01.1 - Implement chunk and buffer contracts**: Validate shape/stride arithmetic with checked integer operations; enforce byte budgets and test empty, truncated and oversized buffers.
+- [x] **RUST-02.1 - Define native data views**: Specify dtype, byte order, strides and ownership; test contiguous and strided arrays and invalidate unsupported layouts explicitly.
 - [ ] **RUST-03.1 - Develop deterministic parallel reductions**: Specify ordering, cancellation, backpressure and per-worker memory limits; compare CPU serial and parallel paths for accuracy and peak RSS.
 - [ ] **RUST-04.1 - Qualify PyO3 lifetime and error behavior**: Test ownership and borrowing, writable versus read-only input, GIL boundaries, error mapping and wheel import on Linux.
 
@@ -22,3 +22,5 @@ Complete these checkpoints within their parent tasks; keep the parent open until
   budgets. Tests cover contiguous, transposed, padded and invalid
   layouts, arithmetic overflow and backing-buffer limits. Ownership
   uses Rust lifetimes; Python binding behavior remains separate.
+
+- CI verification: nine unit tests and one compile-fail documentation test passed using `cargo test --locked`. The PyO3 and performance checkpoints remain open.
