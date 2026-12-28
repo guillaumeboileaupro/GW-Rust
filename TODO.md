@@ -38,3 +38,8 @@ Complete these checkpoints within their parent tasks; keep the parent open until
   separate qualification work.
 
 - CI verification: RUST-03.1 and RUST-04.1 are complete for the declared CSD and immutable-bytes contracts. Linux CPython 3.12 wheel tests and native reference checks passed. Direct NumPy borrowing, other Python versions, GPU, and measured scaling remain open.
+
+## Observation and spectral qualification checkpoints
+
+- [ ] Compare native periodogram/CSD kernels against the independent direct DFT fixtures for odd/even lengths, tiny strain and fractional-frequency amplitudes, endpoint weighting, complex phase and window normalization. Preserve observable metadata in the Python layer.
+- [ ] Measure peak RSS and allocation counts for a few short multi-channel records before increasing chunk sizes; verify determinism and budget rejection rather than assuming zero copy.
