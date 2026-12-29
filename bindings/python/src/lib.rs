@@ -173,5 +173,7 @@ fn gw_rust_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(welch_statistics::white_welch_relative_covariance,module)?)?;
     module.add_class::<stationary_fourier::PyStationaryFourierPlan>()?;
     module.add_function(wrap_pyfunction!(stationary_fourier::real_gaussian_nll,module)?)?;
+    module.add_function(wrap_pyfunction!(stationary_fourier::block_toeplitz_nll,module)?)?;
+    module.add_function(wrap_pyfunction!(stationary_fourier::block_toeplitz_log_determinant,module)?)?;
     Ok(())
 }

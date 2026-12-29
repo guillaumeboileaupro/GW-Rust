@@ -227,90 +227,36 @@ fn cross_lag(r:&[f64],c:usize,t:usize,u:usize,i:usize,j:usize)->f64{
     if u>=t{r[((u-t)*c+i)*c+j]}else{r[((t-u)*c+j)*c+i]}
 }
 
-/// Dense, diagonal-equilibrated Cholesky of the full finite sample
-/// correlation operator, evaluated directly from oriented lag blocks.
-/// Only the factor is allocated; no second dense sample matrix.
-/// This validation is cubic in the full sample-channel count.
-fn validate_block_toeplitz(r:&[f64],channels:usize,length:usize)->Result<(),Error>{
-    let dim=mul(length,channels)?;
-    let mut l=zeros(mul(dim,dim)?)?;
-    let floor=64.*f64::EPSILON*dim as f64;
-    for i in 0..dim{
-        for j in 0..=i{
-            let v=cross_lag(r,channels,i/channels,j/channels,i%channels,j%channels)
-                -(0..j).map(|k|l[i*dim+k]*l[j*dim+k]).sum::<f64>();
-            if i==j{
-                if !v.is_finite() || v<=floor{return Err(Error::NonPositive);}
-                l[i*dim+i]=v.sqrt();
-            }else{
-                let x=v/l[j*dim+j];
-                if !x.is_finite(){return Err(Error::NonPositive);}
-                l[i*dim+j]=x;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Complete finite multichannel covariance. The lag array has shape
-/// (used_samples, channels, channels), in physical amplitude squared.
-/// Zero-lag must be symmetric; positive-lag cross blocks can be asymmetric.
-/// Validate strict finite-record PD before projection. Redundant
-/// projected coordinates are allowed here but rejected by the NLL.
-pub fn multichannel_covariance(g:&Geometry<'_>,channels:usize,lags:&[f64],
-                               limits:Limits)->Result<Vec<f64>,Error>{
+/// Complete finite multichannel covariance in compact segment-lag blocks.
+/// Output shape (segment_count, rows_per_segment, rows_per_segment).
+/// C[h,i,j] = E[z_i(s) z_j(s+h)]; no dense sample or segment matrix.
+/// Strict positive finite sample covariance is validated by block
+/// innovations. Redundant projected coordinates remain admissible here.
+pub fn multichannel_covariance_blocks(g:&Geometry<'_>,channels:usize,lags:&[f64],
+                                      limits:Limits)->Result<Vec<f64>,Error>{
     let d=g.dimensions()?;
-    let (length,q,rows)=multichannel_dimensions(g,channels)?;
+    let (_,q,_)=multichannel_dimensions(g,channels)?;
     let n=g.segment_samples;
     let per=d.rows_per_segment;
     let pairs=mul(channels,channels)?;
     let lag_cells=mul(d.used_samples,pairs)?;
     if lags.len()!=lag_cells || lags.iter().any(|v|!v.is_finite()){return Err(Error::Domain);}
-    let sample_cells=mul(length,length)?;
-    let cells=mul(rows,rows)?;
+    let cells=mul(g.segment_count,mul(q,q)?)?;
     let b=mul(per,n)?;
     let block=mul(per,per)?;
-    // Conservative work/storage limits, with checked shape arithmetic.
-    let validation_work=mul(sample_cells,length)?;
+    let (validation_storage,validation_work)=
+        crate::block_toeplitz::requirements(d.used_samples,channels)?;
     let projection_work=mul(mul(g.segment_count,pairs)?,
                             add(mul(b,n)?,mul(block,n)?)?)?;
     let work=sum(&[validation_work,projection_work,lag_cells,b,cells])?;
-    let validation_storage=sum(&[lag_cells,channels,sample_cells])?;
-    let projection_storage=sum(&[lag_cells,channels,mul(2,b)?,block,n,cells])?;
+    let projection_storage=sum(&[lag_cells,channels,mul(2,b)?,n,cells])?;
     limit(validation_storage.max(projection_storage),work,limits)?;
-    let mut scale=zeros(channels)?;
-    for i in 0..channels{
-        let v=lags[i*channels+i];
-        if v<=0.{return Err(Error::NonPositive);}
-        scale[i]=v.sqrt();
-    }
-    let mut r=zeros(lag_cells)?;
-    for h in 0..d.used_samples{
-        for i in 0..channels{
-            for j in 0..channels{
-                let index=(h*channels+i)*channels+j;
-                let v=(lags[index]/scale[i])/scale[j];
-                if !v.is_finite() || v.abs()>1.+1e-12{return Err(Error::NonPositive);}
-                r[index]=v;
-            }
-        }
-    }
-    for i in 0..channels{
-        r[i*channels+i]=1.;
-        for j in 0..i{
-            let a=r[i*channels+j];let b=r[j*channels+i];
-            if (a-b).abs()>1e-12{return Err(Error::Domain);}
-            let v=0.5*a+0.5*b;
-            r[i*channels+j]=v;r[j*channels+i]=v;
-        }
-    }
-    validate_block_toeplitz(&r,channels,d.used_samples)?;
+    let (r,scale)=crate::block_toeplitz::normalize(lags,d.used_samples,channels)?;
+    crate::block_toeplitz::innovations(&r,&scale,d.used_samples,channels,None)?;
     let a=basis(g,d)?;
     let mut tmp=zeros(b)?;
     let mut out=zeros(cells)?;
     let step=n-g.overlap_samples;
-    // Block Toeplitz in segment index. Within each block retain the
-    // directed channel-pair relation and distinct real/imaginary rows.
     for h in 0..g.segment_count{
         let offset=h*step;
         for ci in 0..channels{
@@ -327,17 +273,41 @@ pub fn multichannel_covariance(g:&Geometry<'_>,channels:usize,lags:&[f64],
                         if h==0 && ci==cj && j<i{continue;}
                         let v=(0..n).map(|l|a[i*n+l]*tmp[j*n+l]).sum::<f64>();
                         let v=(v*scale[ci])*scale[cj];
-                        for s in 0..g.segment_count-h{
-                            let u=s*q+ci*per+i;
-                            let w=(s+h)*q+cj*per+j;
-                            out[u*rows+w]=v;out[w*rows+u]=v;
-                        }
+                        let u=ci*per+i;
+                        let w=cj*per+j;
+                        out[(h*q+u)*q+w]=v;
+                        if h==0{out[w*q+u]=v;}
                     }
                 }
             }
         }
     }
     if out.iter().any(|v|!v.is_finite()){return Err(Error::NonFinite);}
+    Ok(out)
+}
+
+/// Compatibility dense output, expanded from the compact lag blocks.
+/// Both compact intermediate and dense result are charged to the budget.
+pub fn multichannel_covariance(g:&Geometry<'_>,channels:usize,lags:&[f64],
+                               limits:Limits)->Result<Vec<f64>,Error>{
+    let (_,q,rows)=multichannel_dimensions(g,channels)?;
+    let cells=mul(rows,rows)?;
+    let remaining=Limits{
+        max_working_bytes:limits.max_working_bytes.checked_sub(mul(cells,8)?).ok_or(Error::Budget)?,
+        max_terms:limits.max_terms.checked_sub(cells).ok_or(Error::Work)?,
+    };
+    let blocks=multichannel_covariance_blocks(g,channels,lags,remaining)?;
+    let mut out=zeros(cells)?;
+    for s in 0..g.segment_count{
+        for t in s..g.segment_count{
+            let h=t-s;
+            for i in 0..q{for j in 0..q{
+                let u=s*q+i;let v=t*q+j;
+                let x=blocks[(h*q+i)*q+j];
+                out[u*rows+v]=x;out[v*rows+u]=x;
+            }}
+        }
+    }
     Ok(out)
 }
 
