@@ -84,6 +84,35 @@ impl PyStationaryFourierPlan{
         let values=py.allow_threads(move ||sf::stationary_covariance(&g,&decode(bytes)?,limits)).map_err(error)?;
         packed(py,values)
     }
+    /// Multichannel dimension: sample floats, rows per segment, total rows.
+    fn multichannel_dimensions(&self,channels:usize)->PyResult<(usize,usize,usize)>{
+        sf::multichannel_dimensions(&self.geometry(),channels).map_err(error)
+    }
+    /// Input little-endian float64, interleaved (time, channel).
+    fn multichannel_coefficients<'py>(&self,py:Python<'py>,channels:usize,
+        samples:&Bound<'_,PyBytes>,max_working_bytes:usize,max_terms:usize)
+        ->PyResult<Bound<'py,PyBytes>>{
+        let g=self.geometry();let (length,_,rows)=sf::multichannel_dimensions(&g,channels).map_err(error)?;
+        let bytes=samples.as_bytes();
+        if bytes.len()!=mul(length,8)?{return Err(error(Error::Domain));}
+        let limits=reserve(max_working_bytes,add(bytes.len(),mul(rows,8)?)?,max_terms)?;
+        let values=py.allow_threads(move ||sf::multichannel_coefficients(&g,channels,
+            &decode(bytes)?,limits)).map_err(error)?;
+        packed(py,values)
+    }
+    /// Positive cross lags R[h,i,j]=E[x_i(t)x_j(t+h)], lag-major.
+    fn multichannel_covariance<'py>(&self,py:Python<'py>,channels:usize,
+        lags:&Bound<'_,PyBytes>,max_working_bytes:usize,max_terms:usize)
+        ->PyResult<Bound<'py,PyBytes>>{
+        let g=self.geometry();let (length,_,rows)=sf::multichannel_dimensions(&g,channels).map_err(error)?;
+        let bytes=lags.as_bytes();
+        if bytes.len()!=mul(mul(length,channels)?,8)?{return Err(error(Error::Domain));}
+        let output=mul(mul(rows,rows)?,8)?;
+        let limits=reserve(max_working_bytes,add(bytes.len(),output)?,max_terms)?;
+        let values=py.allow_threads(move ||sf::multichannel_covariance(&g,channels,
+            &decode(bytes)?,limits)).map_err(error)?;
+        packed(py,values)
+    }
     /// Moments from the exact covariance returned by this geometry.
     fn moments<'py>(&self,py:Python<'py>,covariance:&Bound<'_,PyBytes>,
         max_working_bytes:usize,max_terms:usize)->PyResult<Bound<'py,PyBytes>>{

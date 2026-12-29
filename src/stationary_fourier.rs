@@ -189,9 +189,162 @@ pub fn stationary_covariance(g:&Geometry<'_>,autocovariance:&[f64],limits:Limits
     Ok(out)
 }
 
+
+/// Geometry for interleaved real samples (time, channel) and output
+/// (segment, channel, selected bin, real/imaginary component).
+pub fn multichannel_dimensions(g:&Geometry<'_>,channels:usize)->Result<(usize,usize,usize),Error>{
+    if channels==0{return Err(Error::Domain);}
+    let d=g.dimensions()?;
+    Ok((mul(d.used_samples,channels)?,mul(d.rows_per_segment,channels)?,mul(d.rows,channels)?))
+}
+
+pub fn multichannel_coefficients(g:&Geometry<'_>,channels:usize,samples:&[f64],
+                                 limits:Limits)->Result<Vec<f64>,Error>{
+    let d=g.dimensions()?;
+    let (length,q,rows)=multichannel_dimensions(g,channels)?;
+    if samples.len()!=length || samples.iter().any(|v|!v.is_finite()){return Err(Error::Domain);}
+    let n=g.segment_samples;
+    let basis_cells=mul(d.rows_per_segment,n)?;
+    limit(sum(&[basis_cells,n,rows])?,sum(&[length,basis_cells,mul(rows,n)?])?,limits)?;
+    let a=basis(g,d)?;
+    let mut out=zeros(rows)?;
+    let step=n-g.overlap_samples;
+    for s in 0..g.segment_count{
+        for c in 0..channels{
+            for r in 0..d.rows_per_segment{
+                out[s*q+c*d.rows_per_segment+r]=(0..n)
+                    .map(|i|a[r*n+i]*samples[(s*step+i)*channels+c]).sum();
+            }
+        }
+    }
+    if out.iter().any(|v|!v.is_finite()){return Err(Error::NonFinite);}
+    Ok(out)
+}
+
+// Positive lag convention R[h,i,j] = E[x_i(t) x_j(t+h)].
+// Negative lags are inferred by transpose, not by symmetry at h>0.
+fn cross_lag(r:&[f64],c:usize,t:usize,u:usize,i:usize,j:usize)->f64{
+    if u>=t{r[((u-t)*c+i)*c+j]}else{r[((t-u)*c+j)*c+i]}
+}
+
+/// Dense, diagonal-equilibrated Cholesky of the full finite sample
+/// correlation operator, evaluated directly from oriented lag blocks.
+/// Only the factor is allocated; no second dense sample matrix.
+/// This validation is cubic in the full sample-channel count.
+fn validate_block_toeplitz(r:&[f64],channels:usize,length:usize)->Result<(),Error>{
+    let dim=mul(length,channels)?;
+    let mut l=zeros(mul(dim,dim)?)?;
+    let floor=64.*f64::EPSILON*dim as f64;
+    for i in 0..dim{
+        for j in 0..=i{
+            let v=cross_lag(r,channels,i/channels,j/channels,i%channels,j%channels)
+                -(0..j).map(|k|l[i*dim+k]*l[j*dim+k]).sum::<f64>();
+            if i==j{
+                if !v.is_finite() || v<=floor{return Err(Error::NonPositive);}
+                l[i*dim+i]=v.sqrt();
+            }else{
+                let x=v/l[j*dim+j];
+                if !x.is_finite(){return Err(Error::NonPositive);}
+                l[i*dim+j]=x;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Complete finite multichannel covariance. The lag array has shape
+/// (used_samples, channels, channels), in physical amplitude squared.
+/// Zero-lag must be symmetric; positive-lag cross blocks can be asymmetric.
+/// Validate strict finite-record PD before projection. Redundant
+/// projected coordinates are allowed here but rejected by the NLL.
+pub fn multichannel_covariance(g:&Geometry<'_>,channels:usize,lags:&[f64],
+                               limits:Limits)->Result<Vec<f64>,Error>{
+    let d=g.dimensions()?;
+    let (length,q,rows)=multichannel_dimensions(g,channels)?;
+    let n=g.segment_samples;
+    let per=d.rows_per_segment;
+    let pairs=mul(channels,channels)?;
+    let lag_cells=mul(d.used_samples,pairs)?;
+    if lags.len()!=lag_cells || lags.iter().any(|v|!v.is_finite()){return Err(Error::Domain);}
+    let sample_cells=mul(length,length)?;
+    let cells=mul(rows,rows)?;
+    let b=mul(per,n)?;
+    let block=mul(per,per)?;
+    // Conservative work/storage limits, with checked shape arithmetic.
+    let validation_work=mul(sample_cells,length)?;
+    let projection_work=mul(mul(g.segment_count,pairs)?,
+                            add(mul(b,n)?,mul(block,n)?)?)?;
+    let work=sum(&[validation_work,projection_work,lag_cells,b,cells])?;
+    let validation_storage=sum(&[lag_cells,channels,sample_cells])?;
+    let projection_storage=sum(&[lag_cells,channels,mul(2,b)?,block,n,cells])?;
+    limit(validation_storage.max(projection_storage),work,limits)?;
+    let mut scale=zeros(channels)?;
+    for i in 0..channels{
+        let v=lags[i*channels+i];
+        if v<=0.{return Err(Error::NonPositive);}
+        scale[i]=v.sqrt();
+    }
+    let mut r=zeros(lag_cells)?;
+    for h in 0..d.used_samples{
+        for i in 0..channels{
+            for j in 0..channels{
+                let index=(h*channels+i)*channels+j;
+                let v=(lags[index]/scale[i])/scale[j];
+                if !v.is_finite() || v.abs()>1.+1e-12{return Err(Error::NonPositive);}
+                r[index]=v;
+            }
+        }
+    }
+    for i in 0..channels{
+        r[i*channels+i]=1.;
+        for j in 0..i{
+            let a=r[i*channels+j];let b=r[j*channels+i];
+            if (a-b).abs()>1e-12{return Err(Error::Domain);}
+            let v=0.5*a+0.5*b;
+            r[i*channels+j]=v;r[j*channels+i]=v;
+        }
+    }
+    validate_block_toeplitz(&r,channels,d.used_samples)?;
+    let a=basis(g,d)?;
+    let mut tmp=zeros(b)?;
+    let mut out=zeros(cells)?;
+    let step=n-g.overlap_samples;
+    // Block Toeplitz in segment index. Within each block retain the
+    // directed channel-pair relation and distinct real/imaginary rows.
+    for h in 0..g.segment_count{
+        let offset=h*step;
+        for ci in 0..channels{
+            for cj in 0..channels{
+                if h==0 && cj<ci{continue;}
+                for j in 0..per{
+                    for i in 0..n{
+                        tmp[j*n+i]=(0..n)
+                            .map(|l|cross_lag(&r,channels,i,offset+l,ci,cj)*a[j*n+l]).sum();
+                    }
+                }
+                for i in 0..per{
+                    for j in 0..per{
+                        if h==0 && ci==cj && j<i{continue;}
+                        let v=(0..n).map(|l|a[i*n+l]*tmp[j*n+l]).sum::<f64>();
+                        let v=(v*scale[ci])*scale[cj];
+                        for s in 0..g.segment_count-h{
+                            let u=s*q+ci*per+i;
+                            let w=(s+h)*q+cj*per+j;
+                            out[u*rows+w]=v;out[w*rows+u]=v;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if out.iter().any(|v|!v.is_finite()){return Err(Error::NonFinite);}
+    Ok(out)
+}
+
 /// Proper real multivariate Gaussian NLL (not a complex-bin count).
 /// Covariance is full row-major symmetric. Tiny roundoff asymmetry is
-/// averaged; singular or numerically unresolved Cholesky pivots reject.
+/// averaged after diagonal equilibration; singular or unresolved correlation
+/// pivots reject. Each coordinate retains its physical determinant scale.
 pub fn real_gaussian_nll(data:&[f64],covariance:&[f64],limits:Limits)->Result<f64,Error>{
     let n=data.len();
     let cells=mul(n,n)?;
@@ -199,26 +352,30 @@ pub fn real_gaussian_nll(data:&[f64],covariance:&[f64],limits:Limits)->Result<f6
         return Err(Error::Domain);
     }
     let work=add(mul(cells,n)?,mul(3,cells)?)?;
-    limit(add(cells,n)?,work,limits)?;
-    let scale=(0..n).map(|i|covariance[i*n+i]).fold(0.,f64::max);
-    if scale<=0.{return Err(Error::NonPositive);}
+    limit(add(cells,mul(2,n)?)?,work,limits)?;
+    let mut scale=zeros(n)?;
+    for i in 0..n{
+        let v=covariance[i*n+i];
+        if v<=0.{return Err(Error::NonPositive);}
+        scale[i]=v.sqrt();
+    }
     let mut l=zeros(cells)?;
     let mut z=zeros(n)?;
     let mut logdet=0.;
     let floor=64.*f64::EPSILON*n as f64;
     for i in 0..n{
         for j in 0..=i{
-            let a=covariance[i*n+j]/scale;
-            let b=covariance[j*n+i]/scale;
+            let a=(covariance[i*n+j]/scale[i])/scale[j];
+            let b=(covariance[j*n+i]/scale[j])/scale[i];
             if !a.is_finite() || !b.is_finite() || (a-b).abs()>1e-12{return Err(Error::Domain);}
             let v=0.5*a+0.5*b-(0..j).map(|k|l[i*n+k]*l[j*n+k]).sum::<f64>();
             if i==j{
                 if !v.is_finite() || v<=floor{return Err(Error::NonPositive);}
                 l[i*n+i]=v.sqrt();
-                logdet+=v.ln()+scale.ln();
+                logdet+=v.ln()+2.*scale[i].ln();
             }else{l[i*n+j]=v/l[j*n+j];}
         }
-        z[i]=(data[i]/scale.sqrt()-(0..i).map(|j|l[i*n+j]*z[j]).sum::<f64>())/l[i*n+i];
+        z[i]=(data[i]/scale[i]-(0..i).map(|j|l[i*n+j]*z[j]).sum::<f64>())/l[i*n+i];
     }
     let nll=0.5*(n as f64*(2.*PI).ln()+logdet+z.iter().map(|v|v*v).sum::<f64>());
     if !nll.is_finite(){return Err(Error::NonFinite);}
@@ -306,6 +463,37 @@ mod tests{
         let z=real_coefficients(&g,&[1.,2.,3.,4.],limits()).unwrap();
         let expected=0.5*(4.*(2.*PI).ln()+30.);
         assert!((real_gaussian_nll(&z,&white,limits()).unwrap()-expected).abs()<1e-13);
+    }
+    #[test]
+    fn directed_cross_lags_and_interleaved_coordinates(){
+        let g=Geometry{segment_samples:2,overlap_samples:0,segment_count:1,
+            window:Window::Boxcar,detrend_mean:false,bins:&[0,1]};
+        let lags=[1.,0.,0.,1.,0.,0.6,0.,0.];
+        let c=multichannel_covariance(&g,2,&lags,limits()).unwrap();
+        assert!((c[3]+0.3).abs()<2e-15);
+        assert!((c[6]-0.3).abs()<2e-15);
+        assert_eq!(c[3],c[12]);
+        let z=multichannel_coefficients(&g,2,&[1.,2.,3.,5.],limits()).unwrap();
+        let r=2f64.sqrt();
+        for (x,y) in z.iter().zip([4./r,-2./r,7./r,-3./r]){
+            assert!((*x-y).abs()<2e-15);
+        }
+        let bad=[1.,0.,0.,1.,0.,0.9,0.9,0.9];
+        assert_eq!(multichannel_covariance(&g,2,&bad,limits()),Err(Error::NonPositive));
+        assert_eq!(multichannel_covariance(&g,2,&lags,
+            Limits{max_working_bytes:8,max_terms:10000}),Err(Error::Budget));
+        assert_eq!(multichannel_covariance(&g,2,&lags,
+            Limits{max_working_bytes:10000,max_terms:1}),Err(Error::Work));
+    }
+
+    #[test]
+    fn diagonally_equilibrated_absolute_density(){
+        let c=[1e-44,0.25e-26,0.25e-26,1e-8];
+        let z=[0.5e-22,-0.3e-4];
+        let quadratic=(0.5f64.powi(2)+0.3f64.powi(2)+2.*0.25*0.5*0.3)/(1.-0.25f64.powi(2));
+        let expected=0.5*(2.*(2.*PI).ln()+1e-44f64.ln()+1e-8f64.ln()+
+                          (1.-0.25f64.powi(2)).ln()+quadratic);
+        assert!((real_gaussian_nll(&z,&c,limits()).unwrap()-expected).abs()<2e-13);
     }
     #[test]
     fn invalid_lags_and_singular_overlapping_operator(){
