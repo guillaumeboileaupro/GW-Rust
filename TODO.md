@@ -48,3 +48,8 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 
 - [ ] **RUST-03.2**: Profile the new retarded moving-arm plane-wave response and future sky quadrature workload; only move measured bottlenecks to Rust. Preserve complex phase, noncommutative prefix order, near-collinear sinc behavior and finite support, with deterministic reductions across chunk boundaries.
 - [ ] **RUST-05.1**: Benchmark NumPy vs native reduction with explicit peak RSS, copy bytes and allocation accounting on the actual bounded LISA/ET spectral record sizes; compare a high-precision reference and reject plans exceeding the declared budget before allocation.
+
+## Native-first architecture correction
+
+- [ ] **Native production gate**: Own independent reusable Rust CPU kernels, deterministic parallelism, bounded allocation and PyO3 adapters; avoid detector equations in generic kernels. Use GW-Constants only for genuine physical values. Record owned native API, shared data schema, independent scientific parity, Linux build, parallel CPU and bounded-memory measurements. Qualify CUDA/ROCm and distributed execution by workload; do not close this gate on documentation or Python-only tests.
+- [ ] **Constants and configuration gate**: Audit all physical literals and consume versioned GW-Constants where applicable; retain explicit configuration, reference fixtures and historical parameter sets; test unit and binary64 parity.
