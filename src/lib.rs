@@ -7,6 +7,7 @@ pub mod likelihood;
 pub mod welch_statistics;
 pub mod stationary_fourier;
 pub mod block_toeplitz;
+pub mod time_varying_fourier;
 
 /// Traverse contiguous ranges without storing all chunk boundaries in memory.
 pub fn chunk_ranges(length: usize, chunk_size: usize) -> Result<impl Iterator<Item = Range<usize>>, &'static str> {

@@ -126,6 +126,39 @@ impl PyStationaryFourierPlan{
             &decode(bytes)?,limits)).map_err(error)?;
         packed(py,values)
     }
+    /// Real finite causal tap response. Latent record starts max(delays)
+    /// samples before the observed output prefix. No implicit tail.
+    fn apply_time_varying_response<'py>(&self,py:Python<'py>,outputs:usize,latents:usize,
+        delays:Vec<usize>,response:&Bound<'_,PyBytes>,input:&Bound<'_,PyBytes>,
+        max_working_bytes:usize,max_terms:usize)->PyResult<Bound<'py,PyBytes>>{
+        let g=self.geometry();
+        let d=gw_rust::time_varying_fourier::dimensions(&g,outputs,latents,&delays).map_err(error)?;
+        let h=response.as_bytes();let x=input.as_bytes();
+        if h.len()!=mul(d.response_values,8)? || x.len()!=mul(d.latent_values,8)?{
+            return Err(error(Error::Domain));
+        }
+        let limits=reserve(max_working_bytes,add(add(h.len(),x.len())?,mul(d.output_values,8)?)?,max_terms)?;
+        let values=py.allow_threads(move ||gw_rust::time_varying_fourier::apply(
+            &g,outputs,latents,&delays,&decode(h)?,&decode(x)?,limits)).map_err(error)?;
+        packed(py,values)
+    }
+    /// Exact selected real Fourier covariance for a time-varying response
+    /// on finite stationary latent cross-lags. Output is dense, not Toeplitz.
+    fn time_varying_covariance<'py>(&self,py:Python<'py>,outputs:usize,latents:usize,
+        delays:Vec<usize>,response:&Bound<'_,PyBytes>,lags:&Bound<'_,PyBytes>,
+        max_working_bytes:usize,max_terms:usize)->PyResult<Bound<'py,PyBytes>>{
+        let g=self.geometry();
+        let d=gw_rust::time_varying_fourier::dimensions(&g,outputs,latents,&delays).map_err(error)?;
+        let h=response.as_bytes();let r=lags.as_bytes();
+        if h.len()!=mul(d.response_values,8)? || r.len()!=mul(d.lag_values,8)?{
+            return Err(error(Error::Domain));
+        }
+        let output=mul(mul(d.rows,d.rows)?,8)?;
+        let limits=reserve(max_working_bytes,add(add(h.len(),r.len())?,output)?,max_terms)?;
+        let values=py.allow_threads(move ||gw_rust::time_varying_fourier::covariance(
+            &g,outputs,latents,&delays,&decode(h)?,&decode(r)?,limits)).map_err(error)?;
+        packed(py,values)
+    }
     /// Moments from the exact covariance returned by this geometry.
     fn moments<'py>(&self,py:Python<'py>,covariance:&Bound<'_,PyBytes>,
         max_working_bytes:usize,max_terms:usize)->PyResult<Bound<'py,PyBytes>>{

@@ -23,15 +23,15 @@ pub struct Geometry<'a>{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub struct Dimensions{pub used_samples:usize,pub rows_per_segment:usize,pub rows:usize}
 
-fn mul(a:usize,b:usize)->Result<usize,Error>{a.checked_mul(b).ok_or(Error::Overflow)}
-fn add(a:usize,b:usize)->Result<usize,Error>{a.checked_add(b).ok_or(Error::Overflow)}
-fn sum(values:&[usize])->Result<usize,Error>{values.iter().try_fold(0usize,|a,&b|add(a,b))}
-fn zeros(n:usize)->Result<Vec<f64>,Error>{
+pub(crate) fn mul(a:usize,b:usize)->Result<usize,Error>{a.checked_mul(b).ok_or(Error::Overflow)}
+pub(crate) fn add(a:usize,b:usize)->Result<usize,Error>{a.checked_add(b).ok_or(Error::Overflow)}
+pub(crate) fn sum(values:&[usize])->Result<usize,Error>{values.iter().try_fold(0usize,|a,&b|add(a,b))}
+pub(crate) fn zeros(n:usize)->Result<Vec<f64>,Error>{
     let mut v=Vec::new();
     v.try_reserve_exact(n).map_err(|_|Error::Budget)?;
     v.resize(n,0.);Ok(v)
 }
-fn limit(cells:usize,terms:usize,limits:Limits)->Result<(),Error>{
+pub(crate) fn limit(cells:usize,terms:usize,limits:Limits)->Result<(),Error>{
     if mul(cells,8)?>limits.max_working_bytes{return Err(Error::Budget);}
     if terms>limits.max_terms{return Err(Error::Work);}
     Ok(())
@@ -55,7 +55,7 @@ impl Geometry<'_>{
 // Rows are normalized by sqrt(sum(window^2)), before detrending. For
 // arithmetic-mean removal apply P=I-11^T/N to the coefficient row.
 // DC/even Nyquist have one exactly real coordinate.
-fn basis(g:&Geometry<'_>,d:Dimensions)->Result<Vec<f64>,Error>{
+pub(crate) fn basis(g:&Geometry<'_>,d:Dimensions)->Result<Vec<f64>,Error>{
     let n=g.segment_samples;
     let mut w=zeros(n)?;
     for (i,v) in w.iter_mut().enumerate(){
@@ -223,7 +223,7 @@ pub fn multichannel_coefficients(g:&Geometry<'_>,channels:usize,samples:&[f64],
 
 // Positive lag convention R[h,i,j] = E[x_i(t) x_j(t+h)].
 // Negative lags are inferred by transpose, not by symmetry at h>0.
-fn cross_lag(r:&[f64],c:usize,t:usize,u:usize,i:usize,j:usize)->f64{
+pub(crate) fn cross_lag(r:&[f64],c:usize,t:usize,u:usize,i:usize,j:usize)->f64{
     if u>=t{r[((u-t)*c+i)*c+j]}else{r[((t-u)*c+j)*c+i]}
 }
 
