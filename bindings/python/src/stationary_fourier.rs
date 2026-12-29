@@ -113,6 +113,19 @@ impl PyStationaryFourierPlan{
             &decode(bytes)?,limits)).map_err(error)?;
         packed(py,values)
     }
+    /// Compact oriented segment-lag covariance blocks.
+    fn multichannel_covariance_blocks<'py>(&self,py:Python<'py>,channels:usize,
+        lags:&Bound<'_,PyBytes>,max_working_bytes:usize,max_terms:usize)
+        ->PyResult<Bound<'py,PyBytes>>{
+        let g=self.geometry();let (length,q,_)=sf::multichannel_dimensions(&g,channels).map_err(error)?;
+        let bytes=lags.as_bytes();
+        if bytes.len()!=mul(mul(length,channels)?,8)?{return Err(error(Error::Domain));}
+        let output=mul(mul(mul(self.count,q)?,q)?,8)?;
+        let limits=reserve(max_working_bytes,add(bytes.len(),output)?,max_terms)?;
+        let values=py.allow_threads(move ||sf::multichannel_covariance_blocks(&g,channels,
+            &decode(bytes)?,limits)).map_err(error)?;
+        packed(py,values)
+    }
     /// Moments from the exact covariance returned by this geometry.
     fn moments<'py>(&self,py:Python<'py>,covariance:&Bound<'_,PyBytes>,
         max_working_bytes:usize,max_terms:usize)->PyResult<Bound<'py,PyBytes>>{
@@ -136,4 +149,28 @@ pub fn real_gaussian_nll(py:Python<'_>,data:&Bound<'_,PyBytes>,covariance:&Bound
     }
     let limits=reserve(max_working_bytes,add(d.len(),c.len())?,max_terms)?;
     py.allow_threads(move ||sf::real_gaussian_nll(&decode(d)?,&decode(c)?,limits)).map_err(error)
+}
+
+
+#[pyfunction]
+pub fn block_toeplitz_nll(py:Python<'_>,data:&Bound<'_,PyBytes>,lags:&Bound<'_,PyBytes>,
+    blocks:usize,width:usize,max_working_bytes:usize,max_terms:usize)->PyResult<f64>{
+    let d=data.as_bytes();let r=lags.as_bytes();
+    if blocks==0 || width==0 || d.len()!=mul(mul(blocks,width)?,8)? ||
+        r.len()!=mul(mul(mul(blocks,width)?,width)?,8)?{return Err(error(Error::Domain));}
+    let limits=reserve(max_working_bytes,add(d.len(),r.len())?,max_terms)?;
+    py.allow_threads(move ||gw_rust::block_toeplitz::gaussian_nll(
+        &decode(r)?,blocks,width,&decode(d)?,limits)).map_err(error)
+}
+
+#[pyfunction]
+pub fn block_toeplitz_log_determinant(py:Python<'_>,lags:&Bound<'_,PyBytes>,
+    blocks:usize,width:usize,max_working_bytes:usize,max_terms:usize)->PyResult<f64>{
+    let r=lags.as_bytes();
+    if blocks==0 || width==0 || r.len()!=mul(mul(mul(blocks,width)?,width)?,8)?{
+        return Err(error(Error::Domain));
+    }
+    let limits=reserve(max_working_bytes,r.len(),max_terms)?;
+    py.allow_threads(move ||gw_rust::block_toeplitz::log_determinant(
+        &decode(r)?,blocks,width,limits)).map_err(error)
 }
