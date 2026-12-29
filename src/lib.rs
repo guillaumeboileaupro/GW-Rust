@@ -4,6 +4,7 @@ use std::ops::Range;
 pub mod buffer;
 pub mod csd;
 pub mod likelihood;
+pub mod welch_statistics;
 
 /// Traverse contiguous ranges without storing all chunk boundaries in memory.
 pub fn chunk_ranges(length: usize, chunk_size: usize) -> Result<impl Iterator<Item = Range<usize>>, &'static str> {
