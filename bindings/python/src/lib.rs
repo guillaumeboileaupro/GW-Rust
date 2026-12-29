@@ -9,6 +9,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+mod likelihood;
 
 fn buffer_error(err: BufferError) -> PyErr {
     match err {
@@ -165,5 +166,7 @@ impl PyCsdReducer {
 fn gw_rust_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_class::<PyCsdReducer>()?;
     module.add_class::<CancelToken>()?;
+    module.add_function(wrap_pyfunction!(likelihood::complex_averaged_nll,module)?)?;
+    module.add_function(wrap_pyfunction!(likelihood::complex_affine_grid_nll,module)?)?;
     Ok(())
 }
