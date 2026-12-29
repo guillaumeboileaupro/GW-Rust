@@ -10,6 +10,7 @@ use pyo3::types::PyBytes;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 mod likelihood;
+mod welch_statistics;
 
 fn buffer_error(err: BufferError) -> PyErr {
     match err {
@@ -168,5 +169,6 @@ fn gw_rust_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_class::<CancelToken>()?;
     module.add_function(wrap_pyfunction!(likelihood::complex_averaged_nll,module)?)?;
     module.add_function(wrap_pyfunction!(likelihood::complex_affine_grid_nll,module)?)?;
+    module.add_function(wrap_pyfunction!(welch_statistics::white_welch_relative_covariance,module)?)?;
     Ok(())
 }
