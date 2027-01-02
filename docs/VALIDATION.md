@@ -126,3 +126,24 @@ declared contracts. CPython 3.14 was rejected by the pinned PyO3
 version; CI explicitly uses 3.12, with no forward-compatibility
 override. Other interpreters, a direct writable or read-only NumPy
 array adapter, and public wheel distribution are not qualified here.
+
+## Gradient and Fisher matrix of the complex likelihood (RUST-03.3b)
+
+`score_fisher` and its binding `complex_score_fisher` return, for independent bins with their own counts, the likelihood of `averaged_nll`, its gradient and the Fisher matrix for any number of real parameters. The caller supplies the model and its Hermitian derivatives; the kernel knows no detector, source or unit.
+
+- **Values.** The likelihood agrees with `averaged_nll` within 1e-13, the gradient with its finite differences, and the Fisher matrix with its curvature when the data equal the model. The binding test recomputes gradient and Fisher matrix in pure Python through explicit inverses.
+- **Determinism.** Sums use at most 64 fixed blocks, so results are bit-identical for any worker count.
+- **Small units.** Each bin is scaled by a power of two, without rounding. Spectra near 1e-45 give the same gradient and Fisher matrix.
+- **Refusals.** Non-Hermitian, nonfinite or non-positive input, zero counts, wrong sizes and an exceeded byte budget are errors. The first bad bin decides the error. Singular observed spectra are accepted, as in `averaged_nll`. A variance without a representable inverse, below about 1e-308, is refused.
+- **Memory.** The binding reads the input bytes in place. Its budget covers partial sums, whitened matrices and the returned buffers, not the caller's input, the Python objects or thread stacks.
+
+Time of one call from Python, checks and conversion included, best of 400 on an Intel i7-10850H in use by other programs, 2 January 2027. Data: 780 bins from LISA-Classical, which are not stored here.
+
+| Parameters | NumPy, whitened matrices | 1 worker | 2 workers | 4 workers |
+| --- | --- | --- | --- | --- |
+| 4 | 2.6 ms | 0.65 ms | 0.39 ms | 0.26 ms |
+| 13 | 5.3 ms | 1.81 ms | 1.03 ms | 0.61 ms |
+
+`cargo run --release --example score_fisher_bench -- 780 4 1` times the kernel alone on synthetic bins.
+
+Not covered: real endpoint bins, other channel numbers, peak memory and larger inputs.

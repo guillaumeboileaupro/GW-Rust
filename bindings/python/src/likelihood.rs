@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Exact immutable little-endian complex128 matrices; no NumPy dependency.
-use gw_rust::{csd::Complex64,likelihood::{self,Grid,Matrix3,LikelihoodError}};
+use gw_rust::{csd::Complex64,likelihood::{self,Grid,Matrix3,LikelihoodError},score_fisher};
 use pyo3::exceptions::{PyMemoryError,PyOverflowError,PyValueError,PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -69,4 +69,39 @@ pub fn complex_affine_grid_nll<'py>(py:Python<'py>,observed:&Bound<'_,PyBytes>,
         for (dst,value) in out.chunks_exact_mut(8).zip(values){dst.copy_from_slice(&value.to_le_bytes());}
         Ok(())
     })
+}
+
+fn floats<'py>(py:Python<'py>,values:&[f64])->PyResult<Bound<'py,PyBytes>>{
+    PyBytes::new_with(py,values.len()*8,|out|{
+        for (dst,value) in out.chunks_exact_mut(8).zip(values){dst.copy_from_slice(&value.to_le_bytes());}
+        Ok(())
+    })
+}
+
+/// (nll, gradient, fisher) of sum_k n_k [ln det(pi C_k) + tr(C_k^-1 S_k)].
+///
+/// observed and model hold one matrix per bin, derivatives the same bins for
+/// each parameter in turn, counts one little-endian u64 per bin. The results
+/// are little-endian f64, fisher row-major. Matrices are read in place.
+#[pyfunction]
+pub fn complex_score_fisher<'py>(py:Python<'py>,observed:&Bound<'_,PyBytes>,model:&Bound<'_,PyBytes>,
+    derivatives:&Bound<'_,PyBytes>,counts:&Bound<'_,PyBytes>,workers:usize,max_working_bytes:usize)
+    ->PyResult<(f64,Bound<'py,PyBytes>,Bound<'py,PyBytes>)>{
+    let (s,c,d,n)=(observed.as_bytes(),model.as_bytes(),derivatives.as_bytes(),counts.as_bytes());
+    let bins=s.len()/MATRIX_BYTES;
+    if s.is_empty()||s.len()%MATRIX_BYTES!=0||c.len()!=s.len()||d.is_empty()||d.len()%s.len()!=0
+        ||n.len()%8!=0||n.len()/8!=bins{
+        return Err(error(LikelihoodError::Shape));
+    }
+    let parameters=d.len()/s.len();
+    // Partial sums and whitened matrices, then the two returned buffers.
+    let required=score_fisher::working_bytes(bins,parameters,workers).ok()
+        .and_then(|x|parameters.checked_mul(parameters+1)?.checked_mul(8)?.checked_add(x))
+        .ok_or_else(||error(LikelihoodError::Overflow))?;
+    if required>max_working_bytes{return Err(error(LikelihoodError::Budget));}
+    let at=|bytes:&[u8],i:usize|matrix(&bytes[i*MATRIX_BYTES..(i+1)*MATRIX_BYTES]).expect("checked length");
+    let result=py.allow_threads(||score_fisher::score_fisher_with(bins,parameters,workers,
+        |k|at(s,k),|k|at(c,k),|j,k|at(d,j*bins+k),
+        |k|u64::from_le_bytes(n[8*k..8*k+8].try_into().expect("checked length")))).map_err(error)?;
+    Ok((result.nll,floats(py,&result.gradient)?,floats(py,&result.fisher)?))
 }

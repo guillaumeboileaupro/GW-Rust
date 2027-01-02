@@ -4,6 +4,7 @@ use std::ops::Range;
 pub mod buffer;
 pub mod csd;
 pub mod likelihood;
+pub mod score_fisher;
 pub mod welch_statistics;
 pub mod stationary_fourier;
 pub mod block_toeplitz;
