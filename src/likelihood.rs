@@ -25,7 +25,7 @@ fn magnitude(a:C)->f64{a.real.hypot(a.imag)}
 fn norm2(a:C)->f64{a.real*a.real+a.imag*a.imag}
 fn finite(a:C)->bool{a.real.is_finite()&&a.imag.is_finite()}
 fn matrix_finite(a:&Matrix3)->bool{a.iter().flatten().all(|&x|finite(x))}
-fn count_value(count:u64)->Result<f64,LikelihoodError>{
+pub(crate) fn count_value(count:u64)->Result<f64,LikelihoodError>{
     if count==0 || count>(1_u64<<53){return Err(LikelihoodError::InvalidCount);}
     Ok(count as f64)
 }
